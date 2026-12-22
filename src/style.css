@@ -73,3 +73,23 @@ body{background:radial-gradient(ellipse at 50% -20%,#29251f 0%,#11100f 36%,#0707
 .online-footnote{font-size:9px;line-height:1.5;color:#77736a;margin-top:14px;text-align:center}
 .primary-online:disabled,.secondary-online:disabled,.control-button:disabled{opacity:.4;cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){.check-wave,.check-wave:before,.check-wave:after{animation:none}}
+
+
+/* Animated check and checkmate announcements */
+.game-result-overlay{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:22px;background:rgba(0,0,0,.68);backdrop-filter:blur(9px);animation:result-backdrop-in .28s ease both}
+.game-result-card{position:relative;overflow:hidden;width:min(100%,370px);padding:30px 24px 24px;text-align:center;border:1px solid rgba(218,190,139,.48);border-radius:24px;background:radial-gradient(circle at 50% -10%,rgba(211,180,120,.2),transparent 52%),linear-gradient(145deg,#29251e,#11100e 72%);box-shadow:0 28px 90px #000d,0 0 42px rgba(211,180,120,.12);animation:result-card-in .55s cubic-bezier(.18,.8,.25,1.15) both}
+.game-result-card:before{content:"";position:absolute;inset:7px;border:1px solid rgba(221,199,160,.12);border-radius:18px;pointer-events:none}
+.result-emblem{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 17px;border-radius:50%;border:1px solid #c8ae7b88;background:radial-gradient(circle,#655238 0%,#292218 68%);color:#f0d7a4;font:46px Georgia,serif;box-shadow:0 0 0 8px #d4b77b0b,0 0 35px #c5a36b38;animation:result-emblem 2.4s ease-in-out infinite}
+.game-result-card .eyebrow{display:block;font-size:9px;letter-spacing:2px}
+.game-result-card h2{margin:12px 0 8px;color:#f2dfbd;font:800 27px/1.12 Manrope, sans-serif;letter-spacing:.5px}
+.game-result-card p{max-width:290px;margin:0 auto;color:#b9b0a1;font-size:12px;line-height:1.65}
+.game-result-overlay.check{background:rgba(0,0,0,.48)}
+.game-result-overlay.check .game-result-card{width:min(100%,330px);padding:23px 20px;border-color:#b94a42a8;box-shadow:0 22px 65px #000c,0 0 35px #b927202b}
+.game-result-overlay.check .result-emblem{width:54px;height:54px;margin-bottom:12px;border-color:#e05b50;background:radial-gradient(circle,#6a2925,#241311);color:#ffb1a9;font:bold 29px Manrope;animation:check-emblem-pulse .9s ease-in-out infinite}
+.game-result-overlay.check h2{font-size:23px;color:#ffb5a9}
+.result-close{position:relative;margin-top:22px;min-width:145px;padding:12px 20px;border:1px solid #bca77d;border-radius:12px;background:linear-gradient(145deg,#e1c99b,#a58a5d);color:#17130d;font-size:11px;font-weight:800}
+@keyframes result-backdrop-in{from{opacity:0}to{opacity:1}}
+@keyframes result-card-in{from{opacity:0;transform:translateY(22px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes result-emblem{0%,100%{transform:translateY(0);box-shadow:0 0 0 8px #d4b77b0b,0 0 25px #c5a36b28}50%{transform:translateY(-3px);box-shadow:0 0 0 12px #d4b77b0b,0 0 42px #c5a36b55}}
+@keyframes check-emblem-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+@media(prefers-reduced-motion:reduce){.game-result-overlay,.game-result-card,.result-emblem{animation:none}}
