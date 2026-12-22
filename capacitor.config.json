@@ -1,0 +1,8 @@
+{
+  "appId": "com.doublechess.mobile",
+  "appName": "Double Chess",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
