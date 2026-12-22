@@ -219,7 +219,7 @@ function render() {
 function startAIGame(){mode='ai';chess.reset();selected=null;legalTargets=[];aiThinking=false;gameNotice=null;lastAnnouncedPosition='';navigate('chess');}
 function startBackgammon(kind){bgKind=kind;bgGame=newBackgammon(kind);bgSelected=null;page='backgammon';render();}
 function onBackgammonPoint(point){if(!bgGame?.rolled||bgGame.finished)return;const moves=firstMoves(bgGame);if(bgSelected===null){if(moves.some(m=>m.from===point)){bgSelected=point;render();}return;}const match=moves.find(m=>m.from===bgSelected&&m.to===point);if(match){const result=playBackgammon(bgGame,bgSelected,point);if(result.state)bgGame=result.state;bgSelected=null;render();return;}if(moves.some(m=>m.from===point)){bgSelected=point;render();}else{bgSelected=null;render();}}
-function scheduleAIMove(){if(mode!=='ai'||chess.turn()!=='b'||chess.isGameOver()||aiThinking)return;aiThinking=true;render();setTimeout(()=>{if(mode!=='ai'||chess.turn()!=='b')return;const move=chooseChessMove(chess.fen(),difficulty);if(move){try{chess.move(move);announceGamePosition();}catch(e){toast('ИИ не смог выполнить рассчитанный ход');}}aiThinking=false;render();},180);}
+function scheduleAIMove(){if(mode!=='ai'||chess.turn()!=='b'||chess.isGameOver()||aiThinking)return;aiThinking=true;render();setTimeout(()=>{if(mode!=='ai'||chess.turn()!=='b'){aiThinking=false;render();return;}const move=chooseChessMove(chess.fen(),difficulty);if(move){try{chess.move(move);announceGamePosition();}catch(e){toast('ИИ не смог выполнить рассчитанный ход');}}aiThinking=false;render();},180);}
 
 function createOnlineRoom() {
   if(onlineBusy)return;
@@ -241,6 +241,7 @@ function joinOnlineRoom(raw) {
   peer.on('error',err=>{onlineBusy=false;onlineStatus='Ошибка сети: '+(err.type||err.message);render();});
 }
 function attachOnlineConnection(conn,role) {
+  mode='local';aiThinking=false;
   onlineConn=conn;onlineRole=role;onlineBusy=false;onlineStatus='Соперник подключён';
   chess.reset();flipped=role==='guest';
   conn.on('data',data=>{
@@ -277,6 +278,7 @@ function announceGamePosition(){
 }
 function sendOnlineState(){if(onlineConn?.open)onlineConn.send({type:'state',pgn:chess.pgn()});}
 function requestUndo(){
+  aiThinking=false;
   if(onlineConn?.open){
     if(pendingUndo){toast('Запрос на откат уже рассматривается');return;}
     if(!chess.history().length){toast('Пока нечего отменять');return;}
