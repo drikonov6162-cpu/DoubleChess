@@ -12,6 +12,7 @@ let mode = 'local';
 let difficulty = 'Средний';
 let notice = '';
 let noticeTimer;
+let pendingPromotion = null;
 
 const icons = { home:'⌂', chess:'♟', backgammon:'◈', online:'◎', profile:'◉' };
 const pieceSymbols = {
@@ -34,6 +35,7 @@ function shell(content) {
         <button class="avatar-button" data-page="profile"><span class="avatar">A</span></button>
       </header>
       <main class="main-content">${content}</main>
+      <footer class="app-credit">Created by Vlad.M <span>·</span> Ярик лох</footer>
       <nav class="bottom-nav">
         <button class="nav-item ${page==='home'?'active':''}" data-page="home"><span>⌂</span><small>Главная</small></button>
         <button class="nav-item ${page==='chess'?'active':''}" data-page="chess"><span>♟</span><small>Шахматы</small></button>
@@ -108,14 +110,15 @@ function chessPage() {
     <div class="board-wrap"><div class="chess-board">${squares}</div></div>
     <div class="board-controls"><button class="control-button" id="flip-board">⇅ <span>Перевернуть</span></button><button class="control-button" id="undo-move">↶ <span>Назад</span></button><button class="control-button" id="reset-game">↻ <span>Заново</span></button></div>
     <div class="panel move-panel"><div class="panel-heading"><b>История ходов</b><span>${history.length} ходов</span></div><div class="move-list">${pairs.length ? pairs.join('') : '<div class="empty-state">Сделайте первый ход, чтобы начать партию.</div>'}</div></div>
-    <div class="helper-note">Локальная партия на одном устройстве. Онлайн и игра против ИИ будут добавлены отдельными этапами.</div>
+    <div class="helper-note">Локальная партия на одном устройстве. Выбор превращения пешки доступен по правилам FIDE.</div>
+    ${pendingPromotion ? `<div class="promotion-overlay"><div class="promotion-dialog"><span class="eyebrow">ПРЕВРАЩЕНИЕ ПЕШКИ</span><h2>Выберите фигуру</h2><p>Пешка достигла последней горизонтали.</p><div class="promotion-options">${['q','r','b','n'].map(t=>`<button class="promotion-choice" data-promotion="${t}"><span class="piece ${pendingPromotion.color==='w'?'white-piece':'black-piece'}">${pieceSymbols[pendingPromotion.color][t]}</span><small>${({q:'Ферзь',r:'Ладья',b:'Слон',n:'Конь'})[t]}</small></button>`).join('')}</div></div></div>` : ''}
   `;
 }
 
 function backgammonPage() {
   return `
     <div class="page-intro"><span class="eyebrow">ТРАДИЦИЯ И РАСЧЁТ</span><h1>Нарды<span class="accent-dot">.</span></h1><p>Продумывай маршрут шашек и используй каждый бросок.</p></div>
-    <div class="back-preview"><div class="back-board"><div class="back-half"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="back-spine"></div><div class="back-half reverse"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="checker c1"></div><div class="checker c2"></div><div class="dice">⚄</div></div></div>
+    <div class="back-preview"><div class="back-board"><div class="back-half"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="back-spine"></div><div class="back-half reverse"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="checker c1"></div><div class="checker c2"></div><div class="dice" aria-label="Игральная кость"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
     <div class="coming-card"><span class="coming-icon">◈</span><span class="eyebrow">СЛЕДУЮЩИЙ ИГРОВОЙ МОДУЛЬ</span><h2>Нарды в Double Chess</h2><p>Готовим два варианта: короткие и длинные нарды. Будут реализованы правила, броски кубиков, перемещение шашек и проверка допустимых ходов.</p><span class="status-pill">В РАЗРАБОТКЕ</span></div>
   `;
 }
@@ -174,10 +177,20 @@ function render() {
   else if (page === 'rating') content = ratingPage();
   shell(content);
   app.querySelectorAll('[data-page]').forEach(el => el.addEventListener('click', () => navigate(el.dataset.page)));
+  app.querySelectorAll('[data-promotion]').forEach(el => el.addEventListener('click', () => finishPromotion(el.dataset.promotion)));
   app.querySelectorAll('[data-square]').forEach(el => el.addEventListener('click', () => onSquare(el.dataset.square)));
   app.querySelector('#flip-board')?.addEventListener('click', () => { flipped = !flipped; render(); });
   app.querySelector('#reset-game')?.addEventListener('click', () => { chess.reset(); selected = null; render(); });
   app.querySelector('#undo-move')?.addEventListener('click', () => { if (chess.undo()) { if (mode === 'ai' && chess.history().length) chess.undo(); selected = null; render(); } });
+}
+
+function finishPromotion(pieceType) {
+  if (!pendingPromotion) return;
+  chess.move({ from: pendingPromotion.from, to: pendingPromotion.to, promotion: pieceType });
+  pendingPromotion = null;
+  selected = null;
+  legalTargets = [];
+  render();
 }
 
 function onSquare(square) {
@@ -187,7 +200,14 @@ function onSquare(square) {
     const move = legalTargets.find(m => m.to === square);
     if (move) {
       try {
-        chess.move({ from: selected, to: square, promotion: 'q' });
+        const movingPiece = chess.get(selected);
+        const promotes = movingPiece?.type === 'p' && (square[1] === '8' || square[1] === '1');
+        if (promotes) {
+          pendingPromotion = { from: selected, to: square, color: movingPiece.color };
+          render();
+          return;
+        }
+        chess.move({ from: selected, to: square });
         selected = null;
         legalTargets = [];
         render();
