@@ -93,3 +93,38 @@ body{background:radial-gradient(ellipse at 50% -20%,#29251f 0%,#11100f 36%,#0707
 @keyframes result-emblem{0%,100%{transform:translateY(0);box-shadow:0 0 0 8px #d4b77b0b,0 0 25px #c5a36b28}50%{transform:translateY(-3px);box-shadow:0 0 0 12px #d4b77b0b,0 0 42px #c5a36b55}}
 @keyframes check-emblem-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
 @media(prefers-reduced-motion:reduce){.game-result-overlay,.game-result-card,.result-emblem{animation:none}}
+
+
+/* Refined premium result dialog */
+.game-result-overlay{z-index:90;background:rgba(4,5,7,.78);backdrop-filter:blur(13px);padding:24px;animation:result-backdrop-in .32s ease both}
+.game-result-card{width:min(100%,390px);padding:25px 25px 23px;border:1px solid rgba(210,181,125,.42);border-radius:27px;background:radial-gradient(ellipse at 50% 0%,rgba(191,157,98,.2),transparent 47%),linear-gradient(155deg,#29251e 0%,#171613 52%,#101010 100%);box-shadow:0 30px 100px #000e,0 0 0 1px #fff08 inset,0 0 55px rgba(192,157,95,.1)}
+.game-result-card:after{content:"";position:absolute;inset:8px;border:1px solid rgba(224,201,158,.1);border-radius:20px;pointer-events:none}
+.result-topline{display:flex;align-items:center;justify-content:space-between;margin-bottom:21px}
+.result-kicker{font-size:8px;font-weight:800;letter-spacing:2px;color:#a99a7c}
+.result-live-dot{width:7px;height:7px;border-radius:50%;background:#c9a96f;box-shadow:0 0 12px #d7b878;animation:result-dot 1.8s ease-in-out infinite}
+.result-emblem-wrap{position:relative;width:104px;height:104px;margin:0 auto 17px;display:grid;place-items:center}
+.result-emblem{position:relative;z-index:2;width:76px;height:76px;margin:0;border:1px solid #d5bd8a;background:radial-gradient(circle at 35% 25%,#776344,#30291e 70%);color:#f4dfb2;font:48px Georgia,serif;box-shadow:0 0 0 7px rgba(204,174,116,.06),0 0 32px rgba(204,174,116,.25);animation:result-emblem 3s ease-in-out infinite}
+.result-orbit{position:absolute;inset:3px;border:1px solid rgba(215,187,133,.25);border-radius:50%;animation:result-orbit 9s linear infinite}
+.result-orbit:after{content:"";position:absolute;top:8px;left:17px;width:5px;height:5px;border-radius:50%;background:#e2c58d;box-shadow:0 0 10px #e2c58d}
+.orbit-two{inset:12px;border-style:dashed;opacity:.5;animation-direction:reverse;animation-duration:14s}
+.game-result-card .eyebrow{display:block;color:#b9a783;font-size:8px;font-weight:800;letter-spacing:2.5px}
+.game-result-card h2{margin:11px 0 9px;color:#f3e5c8;font-size:29px;font-weight:850;letter-spacing:1px;text-shadow:0 2px 18px #d0ad6b28}
+.game-result-card p{max-width:290px;margin:0 auto;color:#c0b9ad;font-size:12px;line-height:1.7}
+.result-divider{height:1px;margin:21px 0 13px;background:linear-gradient(90deg,transparent,#a88e5d88,transparent)}
+.result-footer{display:flex;align-items:center;justify-content:space-between;margin-bottom:17px}
+.result-footer span{color:#898174;font-size:8px;font-weight:800;letter-spacing:1.7px}
+.result-footer strong{color:#d8bd88;font-size:10px;letter-spacing:1.5px}
+.result-close{position:relative;z-index:2;width:100%;margin-top:0;padding:14px 18px;border:1px solid #e0c895;border-radius:13px;background:linear-gradient(135deg,#e5d1a5,#b99a66);color:#1b1710;font-size:11px;font-weight:850;letter-spacing:.3px;box-shadow:0 7px 22px #b89a5a26}
+.game-result-overlay.check .game-result-card{border-color:#b75b50;background:radial-gradient(ellipse at 50% 0%,#6a29252e,transparent 48%),linear-gradient(155deg,#2b201e,#12100f)}
+.game-result-overlay.check .result-emblem{border-color:#d56d61;background:radial-gradient(circle,#74342d,#281513);color:#ffc0b7}
+.game-result-overlay.check .result-kicker,.game-result-overlay.check .game-result-card .eyebrow{color:#dc9188}
+.undo-request-panel{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.undo-request-icon{display:grid;place-items:center;flex:0 0 42px;height:42px;border:1px solid #c8ae7b55;border-radius:13px;background:#c8ae7b13;color:#dfc58e;font-size:22px}
+.undo-request-copy{flex:1;min-width:150px}
+.undo-request-copy b{color:#e8d7b5;font-size:12px}
+.undo-request-copy p{margin:4px 0 0;color:#a69e91;font-size:10px;line-height:1.5}
+.undo-request-panel .undo-actions{width:100%;display:flex;gap:9px}
+.undo-request-panel .undo-actions button{flex:1}
+@keyframes result-dot{50%{opacity:.45;box-shadow:0 0 3px #d7b878}}
+@keyframes result-orbit{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.result-live-dot,.result-orbit{animation:none}}
