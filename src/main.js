@@ -1,5 +1,7 @@
 import { Chess } from 'chess.js';
 import Peer from 'peerjs';
+import { chooseChessMove } from './chess-ai.js';
+import { newBackgammon, rollBackgammon, firstMoves, playBackgammon, backgammonWinner } from './backgammon.js';
 import './style.css';
 
 const app = document.querySelector('#app');
@@ -16,6 +18,7 @@ let noticeTimer;
 let pendingPromotion = null;
 let onlinePeer=null, onlineConn=null, onlineRole=null, onlineRoom='', onlineStatus='Не подключено', onlineBusy=false, pendingUndo=null;
 let gameNotice=null, gameNoticeTimer=null, lastAnnouncedPosition='';
+let aiThinking=false, bgGame=null, bgSelected=null, bgKind='short';
 
 const icons = { home:'⌂', chess:'♟', backgammon:'◈', online:'◎', profile:'◉' };
 const pieceSymbols = {
@@ -80,7 +83,7 @@ function homePage() {
     <div class="section-heading compact"><div><span class="eyebrow">ТВОЙ СЛЕДУЮЩИЙ ШАГ</span><h2>Быстрый старт</h2></div></div>
     <div class="quick-actions">
       <button class="quick-card" data-page="chess"><span class="quick-icon">♟</span><span><b>Новая партия</b><small>Играть на одном устройстве</small></span><span class="chevron">›</span></button>
-      <button class="quick-card" data-page="online"><span class="quick-icon blue">◎</span><span><b>Найти соперника</b><small>Скоро — онлайн-матчи</small></span><span class="chevron">›</span></button>
+      <button class="quick-card" data-page="ai"><span class="quick-icon blue">♟</span><span><b>Играть против ИИ</b><small>Три уровня сложности</small></span><span class="chevron">›</span></button>
       <button class="quick-card" data-page="rewards"><span class="quick-icon gold">✦</span><span><b>Ежедневная награда</b><small>Собирай награды и достижения</small></span><span class="chevron">›</span></button>
     </div>
     <div class="notice-strip"><span>✦</span><p><b>Double Chess только начинается.</b><br>Новые режимы и функции будут появляться с обновлениями.</p></div>
@@ -109,26 +112,28 @@ function chessPage() {
   for (let i=0;i<history.length;i+=2) pairs.push(`<div class="move-row"><span>${String(pairs.length+1).padStart(2,'0')}</span><b>${history[i]}</b><b>${history[i+1]||'—'}</b></div>`);
   return `
     <div class="page-intro"><span class="eyebrow">КЛАССИЧЕСКАЯ СТРАТЕГИЯ</span><h1>Шахматы<span class="accent-dot">.</span></h1><p>Проверь свою тактику и продумай каждый ход.</p></div>
-    <div class="game-toolbar"><div class="player-chip"><span class="player-avatar">A</span><span><b>Игрок 1</b><small>Белые фигуры</small></span></div><span class="vs">VS</span><div class="player-chip right"><span><b>Игрок 2</b><small>Чёрные фигуры</small></span><span class="player-avatar opponent">2</span></div></div>
-    <div class="board-status"><span class="status-pulse"></span>${status}</div> 
+    <div class="game-toolbar"><div class="player-chip"><span class="player-avatar">A</span><span><b>Вы</b><small>Белые фигуры</small></span></div><span class="vs">VS</span><div class="player-chip right"><span><b>${mode==='ai'?'Double AI':onlineRole?'Соперник':'Игрок 2'}</b><small>Чёрные фигуры${mode==='ai'?' · '+difficulty:''}</small></span><span class="player-avatar opponent">${mode==='ai'?'AI':'2'}</span></div></div>
+    <div class="board-status"><span class="status-pulse"></span>${aiThinking?'ИИ рассчитывает ход…':status}</div> 
     ${gameNotice ? '<div class="game-result-overlay '+gameNotice.kind+'" role="status"><div class="game-result-card"><div class="result-topline"><span class="result-kicker">'+(gameNotice.kind==='mate'?'DOUBLE CHESS · ИТОГ ПАРТИИ':'DOUBLE CHESS · УГРОЗА')+'</span><span class="result-live-dot"></span></div><div class="result-emblem-wrap"><div class="result-emblem">'+(gameNotice.kind==='mate'?(gameNotice.won?'♛':'♟'):'!')+'</div><span class="result-orbit orbit-one"></span><span class="result-orbit orbit-two"></span></div><span class="eyebrow">'+(gameNotice.kind==='mate'?'МАТ · ПАРТИЯ ЗАВЕРШЕНА':'КОРОЛЬ ПОД УГРОЗОЙ')+'</span><h2>'+gameNotice.title+'</h2><p>'+gameNotice.message+'</p>'+(gameNotice.kind==='mate'?'<div class="result-divider"></div><div class="result-footer"><span>РЕЗУЛЬТАТ</span><strong>'+(gameNotice.won?'ПОБЕДА':'ЗАВЕРШЕНО')+'</strong></div><button id="close-game-result" class="result-close">Вернуться к доске</button>':'')+'</div></div>' : ''}
     <div class="board-wrap"><div class="chess-board">${squares}</div></div>
     <div class="board-controls"><button class="control-button" id="flip-board">⇅ <span>Перевернуть</span></button><button class="control-button" id="undo-move">↶ <span>${onlineConn?.open?'Запросить откат':'Назад'}</span></button><button class="control-button" id="reset-game">↻ <span>Заново</span></button></div>
     ${onlineConn?.open && pendingUndo ? ('<div class="panel undo-request-panel"><div class="undo-request-icon">↶</div><div class="undo-request-copy"><b>'+(pendingUndo.from===onlineRole?'Запрос отправлен':'Соперник предлагает откат')+'</b><p>'+(pendingUndo.from===onlineRole?'Ожидаем подтверждения второго игрока.':'Отменить последний ход и вернуть доску в предыдущее состояние?')+'</p></div>'+(pendingUndo.from!==onlineRole?'<div class="undo-actions"><button id="accept-undo" class="primary-online">Согласиться</button><button id="decline-undo" class="secondary-online">Отказаться</button></div>':'')+'</div>') : ''}
     <div class="panel move-panel"><div class="panel-heading"><b>История ходов</b><span>${history.length} ходов</span></div><div class="move-list">${pairs.length ? pairs.join('') : '<div class="empty-state">Сделайте первый ход, чтобы начать партию.</div>'}</div></div>
-    <div class="helper-note">${onlineRole ? 'Сетевая партия · комната '+onlineRoom : 'Локальная партия на одном устройстве'}. Выбор превращения пешки доступен по правилам FIDE.</div>
+    <div class="helper-note">${onlineRole ? 'Сетевая партия · комната '+onlineRoom : mode==='ai'?'Игра против Double AI · сложность '+difficulty:'Локальная партия на одном устройстве'}. Выбор превращения пешки доступен по правилам FIDE.</div>
     ${pendingPromotion ? `<div class="promotion-overlay"><div class="promotion-dialog"><span class="eyebrow">ПРЕВРАЩЕНИЕ ПЕШКИ</span><h2>Выберите фигуру</h2><p>Пешка достигла последней горизонтали.</p><div class="promotion-options">${['q','r','b','n'].map(t=>`<button class="promotion-choice" data-promotion="${t}"><span class="piece ${pendingPromotion.color==='w'?'white-piece':'black-piece'}">${pieceSymbols[pendingPromotion.color][t]}</span><small>${({q:'Ферзь',r:'Ладья',b:'Слон',n:'Конь'})[t]}</small></button>`).join('')}</div></div></div>` : ''}
   `;
 }
 
-function backgammonPage() {
-  return `
-    <div class="page-intro"><span class="eyebrow">ТРАДИЦИЯ И РАСЧЁТ</span><h1>Нарды<span class="accent-dot">.</span></h1><p>Продумывай маршрут шашек и используй каждый бросок.</p></div>
-    <div class="back-preview"><div class="back-board"><div class="back-half"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="back-spine"></div><div class="back-half reverse"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="checker c1"></div><div class="checker c2"></div><div class="dice" aria-label="Игральная кость"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
-    <div class="coming-card"><span class="coming-icon">◈</span><span class="eyebrow">СЛЕДУЮЩИЙ ИГРОВОЙ МОДУЛЬ</span><h2>Нарды в Double Chess</h2><p>Готовим два варианта: короткие и длинные нарды. Будут реализованы правила, броски кубиков, перемещение шашек и проверка допустимых ходов.</p><span class="status-pill">В РАЗРАБОТКЕ</span></div>
-  `;
+function backgammonPage(){
+ if(!bgGame) return '<div class="page-intro"><span class="eyebrow">ТРАДИЦИЯ И РАСЧЁТ</span><h1>Нарды<span class="accent-dot">.</span></h1><p>Выбери вариант игры и начни партию.</p></div><div class="bg-mode-grid"><button class="bg-mode-card" data-bg-start="short"><span class="bg-mode-icon">◈</span><b>Короткие нарды</b><small>С ударами, баром и выносом шашек</small></button><button class="bg-mode-card" data-bg-start="long"><span class="bg-mode-icon">◉</span><b>Длинные нарды</b><small>Без ударов, с блокировкой пунктов</small></button></div><div class="coming-card"><span class="eyebrow">DOUBLE CHESS · BACKGAMMON</span><h2>Два классических варианта</h2><p>Броски кубиков, обязательное использование максимального числа костей, блокировка занятых пунктов, бар и вынос шашек.</p><span class="status-pill">ЛОКАЛЬНАЯ ИГРА</span></div>';
+ const g=bgGame, moves=firstMoves(g), winner=backgammonWinner(g);
+ const pointHtml=idx=>{const count=g.points[idx],selected=bgSelected===idx,dest=moves.some(m=>m.to===idx),stack=Math.min(Math.abs(count),5);return '<button class="bg-point '+(idx<12?'top-point':'bottom-point')+(selected?' selected':'')+(dest?' destination':'')+'" data-bg-point="'+idx+'" aria-label="Пункт '+(idx+1)+'"><span class="bg-triangle"></span><span class="bg-stack">'+Array.from({length:stack},(_,j)=>'<i class="bg-checker '+(count>0?'light-checker':'dark-checker')+'" style="--stack:'+j+'"></i>').join('')+'</span>'+(Math.abs(count)>5?'<b class="bg-count">'+Math.abs(count)+'</b>':'')+'<small>'+(idx+1)+'</small></button>';};
+ const top=Array.from({length:12},(_,i)=>pointHtml(23-i)).join(''),bottom=Array.from({length:12},(_,i)=>pointHtml(i)).join('');
+ return '<div class="page-intro"><span class="eyebrow">DOUBLE CHESS · BACKGAMMON</span><h1>'+(g.kind==='short'?'Короткие':'Длинные')+' нарды<span class="accent-dot">.</span></h1><p>Белые движутся к пункту 24, чёрные — к пункту 1.</p></div><div class="bg-game-info"><span class="bg-turn '+(g.turn===1?'white-turn':'black-turn')+'">'+(g.turn===1?'Ход белых':'Ход чёрных')+'</span><span>Бар: '+g.bar.w+' / '+g.bar.b+'</span><span>Выведено: '+g.off.w+' / '+g.off.b+'</span></div><div class="bg-board-shell"><div class="bg-board"><div class="bg-row">'+top+'</div><div class="bg-middle"><span>BAR</span><b>'+g.bar.w+' / '+g.bar.b+'</b></div><div class="bg-row">'+bottom+'</div></div></div><div class="bg-dice-row"><div class="bg-dice">'+(g.dice.length?g.dice.map(d=>'<span>'+d+'</span>').join(''):'—')+'</div><button class="primary-online" id="bg-roll" '+(g.rolled||winner?'disabled':'')+'>'+(g.rolled?'Используйте выпавшие кости':'Бросить кубики')+'</button></div><div class="bg-actions"><button class="secondary-online" id="bg-new">Новая партия</button><button class="secondary-online" id="bg-change">Сменить вариант</button></div><div class="panel"><div class="panel-heading"><b>Правила хода</b><span>'+(g.kind==='short'?'Короткие':'Длинные')+' нарды</span></div><p class="bg-help">'+(winner?'Победили '+winner+'. Все 15 шашек выведены.':!g.rolled?'Брось кубики, затем выбери свою шашку и доступный пункт назначения.':moves.length?'Доступные ходы подсвечены. Используй максимально возможное число выпавших костей.':'Нет доступных ходов — ход переходит сопернику.')+'</p></div>';
 }
-
+function aiPage(){
+ return '<div class="page-intro"><span class="eyebrow">ТРЕНИРУЙ СТРАТЕГИЮ</span><h1>Игра против ИИ<span class="accent-dot">.</span></h1><p>Сыграй партию против компьютерного соперника.</p></div><div class="panel ai-setup"><div class="panel-heading"><b>Уровень сложности</b><span>Double AI</span></div><div class="ai-levels">'+['Лёгкий','Средний','Сложный'].map(x=>'<button class="ai-level '+(difficulty===x?'active':'')+'" data-ai-level="'+x+'"><b>'+x+'</b><small>'+(x==='Лёгкий'?'Быстрые базовые решения':x==='Средний'?'Тактика на несколько ответов':'Более глубокий расчёт')+'</small></button>').join('')+'</div><button class="primary-online" id="start-ai">Начать партию</button></div><div class="helper-note">Вы играете белыми. Компьютер играет чёрными. Сложность можно изменить перед новой партией.</div>';
+}
 function onlinePage() {
   return `
     <div class="page-intro"><span class="eyebrow">СЕТЕВАЯ ИГРА</span><h1>Онлайн<span class="accent-dot">.</span></h1><p>Создай комнату и пригласи второго игрока с другого устройства.</p></div>
@@ -180,6 +185,7 @@ function render() {
   if (page === 'home') content = homePage();
   else if (page === 'chess') content = chessPage();
   else if (page === 'backgammon') content = backgammonPage();
+  else if (page === 'ai') content = aiPage();
   else if (page === 'online') content = onlinePage();
   else if (page === 'profile') content = profilePage();
   else if (page === 'rewards') content = rewardsPage();
@@ -187,19 +193,31 @@ function render() {
   shell(content);
   app.querySelectorAll('[data-page]').forEach(el => el.addEventListener('click', () => navigate(el.dataset.page)));
   app.querySelector('#create-room')?.addEventListener('click', createOnlineRoom);
+  app.querySelectorAll('[data-ai-level]').forEach(el=>el.addEventListener('click',()=>{difficulty=el.dataset.aiLevel;render();}));
+  app.querySelector('#start-ai')?.addEventListener('click',startAIGame);
+  app.querySelectorAll('[data-bg-start]').forEach(el=>el.addEventListener('click',()=>startBackgammon(el.dataset.bgStart)));
+  app.querySelector('#bg-roll')?.addEventListener('click',()=>{bgGame=rollBackgammon(bgGame);bgSelected=null;render();});
+  app.querySelector('#bg-new')?.addEventListener('click',()=>{bgGame=newBackgammon(bgKind);bgSelected=null;render();});
+  app.querySelector('#bg-change')?.addEventListener('click',()=>{bgGame=null;bgSelected=null;render();});
+  app.querySelectorAll('[data-bg-point]').forEach(el=>el.addEventListener('click',()=>onBackgammonPoint(Number(el.dataset.bgPoint))));
   app.querySelector('#join-room')?.addEventListener('click', () => joinOnlineRoom(app.querySelector('#room-code')?.value || ''));
   app.querySelector('#copy-room')?.addEventListener('click', () => navigator.clipboard?.writeText(onlineRoom).then(()=>toast('Код скопирован')).catch(()=>toast('Код: '+onlineRoom)));
   app.querySelector('#disconnect-online')?.addEventListener('click', disconnectOnline);
   app.querySelectorAll('[data-promotion]').forEach(el => el.addEventListener('click', () => finishPromotion(el.dataset.promotion)));
   app.querySelectorAll('[data-square]').forEach(el => el.addEventListener('click', () => onSquare(el.dataset.square)));
   app.querySelector('#flip-board')?.addEventListener('click', () => { flipped = !flipped; render(); });
-  app.querySelector('#reset-game')?.addEventListener('click', () => { chess.reset(); selected = null; gameNotice=null;lastAnnouncedPosition='';clearTimeout(gameNoticeTimer);if(onlineConn?.open) onlineConn.send({type:'reset'}); render(); });
+  app.querySelector('#reset-game')?.addEventListener('click', () => { chess.reset(); selected = null; aiThinking=false; gameNotice=null;lastAnnouncedPosition='';clearTimeout(gameNoticeTimer);if(onlineConn?.open) onlineConn.send({type:'reset'}); render(); });
   app.querySelector('#undo-move')?.addEventListener('click', requestUndo);
   app.querySelector('#accept-undo')?.addEventListener('click', () => respondUndo(true));
   app.querySelector('#decline-undo')?.addEventListener('click', () => respondUndo(false));
   app.querySelector('#close-game-result')?.addEventListener('click', () => { gameNotice=null; render(); });
 }
 
+
+function startAIGame(){mode='ai';chess.reset();selected=null;legalTargets=[];aiThinking=false;gameNotice=null;lastAnnouncedPosition='';navigate('chess');}
+function startBackgammon(kind){bgKind=kind;bgGame=newBackgammon(kind);bgSelected=null;page='backgammon';render();}
+function onBackgammonPoint(point){if(!bgGame?.rolled||bgGame.finished)return;const moves=firstMoves(bgGame);if(bgSelected===null){if(moves.some(m=>m.from===point)||moves.some(m=>m.from==='bar')){bgSelected=point;render();}return;}const match=moves.find(m=>m.from===bgSelected&&m.to===point);if(match){const result=playBackgammon(bgGame,bgSelected,point);if(result.state)bgGame=result.state;bgSelected=null;render();return;}if(moves.some(m=>m.from===point)){bgSelected=point;render();}else{bgSelected=null;render();}}
+function scheduleAIMove(){if(mode!=='ai'||chess.turn()!=='b'||chess.isGameOver()||aiThinking)return;aiThinking=true;render();setTimeout(()=>{if(mode!=='ai'||chess.turn()!=='b')return;const move=chooseChessMove(chess.fen(),difficulty);if(move){try{chess.move(move);announceGamePosition();}catch(e){toast('ИИ не смог выполнить рассчитанный ход');}}aiThinking=false;render();},180);}
 
 function createOnlineRoom() {
   if(onlineBusy)return;
@@ -291,11 +309,13 @@ function finishPromotion(pieceType) {
   selected = null;
   legalTargets = [];
   render();
+  scheduleAIMove();
 }
 
 function onSquare(square) {
   if (chess.isGameOver()) return;
   if (onlineRole && chess.turn() !== (onlineRole==='host'?'w':'b')) { toast('Сейчас ход соперника'); return; }
+  if(mode==='ai'&&(chess.turn()!=='w'||aiThinking)){toast('Сейчас ход компьютера');return;}
   const piece = chess.get(square);
   if (selected) {
     const move = legalTargets.find(m => m.to === square);
@@ -314,6 +334,7 @@ function onSquare(square) {
         selected = null;
         legalTargets = [];
         render();
+        scheduleAIMove();
         return;
       } catch (e) { /* invalid move: allow reselection */ }
     }
