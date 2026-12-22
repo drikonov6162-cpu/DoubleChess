@@ -1,0 +1,208 @@
+import { Chess } from 'chess.js';
+import './style.css';
+
+const app = document.querySelector('#app');
+const chess = new Chess();
+let page = 'home';
+let selected = null;
+let legalTargets = [];
+let flipped = false;
+let moves = [];
+let mode = 'local';
+let difficulty = 'Средний';
+let notice = '';
+let noticeTimer;
+
+const icons = { home:'⌂', chess:'♟', backgammon:'◈', online:'◎', profile:'◉' };
+const pieceSymbols = {
+  w: { k:'♔', q:'♕', r:'♖', b:'♗', n:'♘', p:'♙' },
+  b: { k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟' }
+};
+
+function toast(message) {
+  notice = message;
+  render();
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { notice = ''; render(); }, 2300);
+}
+
+function shell(content) {
+  app.innerHTML = `
+    <div class="app-shell">
+      <header class="topbar">
+        <button class="brand-mark" data-page="home" aria-label="На главную"><span class="brand-icon">D</span><span>DOUBLE<span class="brand-light">CHESS</span></span></button>
+        <button class="avatar-button" data-page="profile"><span class="avatar">A</span></button>
+      </header>
+      <main class="main-content">${content}</main>
+      <nav class="bottom-nav">
+        <button class="nav-item ${page==='home'?'active':''}" data-page="home"><span>⌂</span><small>Главная</small></button>
+        <button class="nav-item ${page==='chess'?'active':''}" data-page="chess"><span>♟</span><small>Шахматы</small></button>
+        <button class="nav-item ${page==='backgammon'?'active':''}" data-page="backgammon"><span>◈</span><small>Нарды</small></button>
+        <button class="nav-item ${page==='online'?'active':''}" data-page="online"><span>◎</span><small>Онлайн</small></button>
+        <button class="nav-item ${page==='profile'?'active':''}" data-page="profile"><span>◉</span><small>Профиль</small></button>
+      </nav>
+      ${notice ? `<div class="toast">${notice}</div>` : ''}
+    </div>`;
+  app.querySelectorAll('[data-page]').forEach(el => el.addEventListener('click', () => navigate(el.dataset.page)));
+}
+
+function navigate(next) {
+  page = next;
+  selected = null;
+  render();
+}
+
+function homePage() {
+  return `
+    <section class="hero">
+      <div class="hero-glow"></div>
+      <div class="eyebrow"><span class="live-dot"></span> ВАША ИГРОВАЯ ПЛАТФОРМА</div>
+      <h1>Думай на ход<br><em>вперёд.</em></h1>
+      <p>Две легендарные игры. Один достойный вызов.</p>
+      <div class="hero-stats"><div><strong>02</strong><span>ИГРЫ</span></div><i></i><div><strong>∞</strong><span>ВОЗМОЖНОСТЕЙ</span></div></div>
+    </section>
+    <div class="section-heading"><div><span class="eyebrow">ВЫБЕРИ СВОЮ ИГРУ</span><h2>Игровой зал</h2></div><span class="section-count">01 / 02</span></div>
+    <div class="game-grid">
+      <button class="game-card chess-card" data-page="chess">
+        <div class="game-art chess-art"><span>♞</span><span>♜</span><span>♛</span></div>
+        <div class="game-card-copy"><span class="game-tag">СТРАТЕГИЯ</span><strong>Шахматы</strong><small>Классическая битва умов</small></div><span class="card-arrow">↗</span>
+      </button>
+      <button class="game-card back-card" data-page="backgammon">
+        <div class="game-art back-art"><span>◒</span><span>⚄</span><span>◓</span></div>
+        <div class="game-card-copy"><span class="game-tag">ТАКТИКА И УДАЧА</span><strong>Нарды</strong><small>Короткие и длинные нарды</small></div><span class="card-arrow">↗</span>
+      </button>
+    </div>
+    <div class="section-heading compact"><div><span class="eyebrow">ТВОЙ СЛЕДУЮЩИЙ ШАГ</span><h2>Быстрый старт</h2></div></div>
+    <div class="quick-actions">
+      <button class="quick-card" data-page="chess"><span class="quick-icon">♟</span><span><b>Новая партия</b><small>Играть на одном устройстве</small></span><span class="chevron">›</span></button>
+      <button class="quick-card" data-page="online"><span class="quick-icon blue">◎</span><span><b>Найти соперника</b><small>Скоро — онлайн-матчи</small></span><span class="chevron">›</span></button>
+      <button class="quick-card" data-page="rewards"><span class="quick-icon gold">✦</span><span><b>Ежедневная награда</b><small>Собирай награды и достижения</small></span><span class="chevron">›</span></button>
+    </div>
+    <div class="notice-strip"><span>✦</span><p><b>Double Chess только начинается.</b><br>Новые режимы и функции будут появляться с обновлениями.</p></div>
+  `;
+}
+
+function chessPage() {
+  const board = chess.board();
+  const files = flipped ? ['h','g','f','e','d','c','b','a'] : ['a','b','c','d','e','f','g','h'];
+  const ranks = flipped ? [1,2,3,4,5,6,7,8] : [8,7,6,5,4,3,2,1];
+  let squares = '';
+  ranks.forEach((rank, ri) => files.forEach((file, fi) => {
+    const square = file + rank;
+    const piece = chess.get(square);
+    const isLight = ((ri + fi) % 2) === 0;
+    const target = legalTargets.find(m => m.to === square);
+    const selectedClass = selected === square ? ' selected' : '';
+    const targetClass = target ? (target.captured ? ' capture-target' : ' legal-target') : '';
+    squares += `<button class="square ${isLight?'light':'dark'}${selectedClass}${targetClass}" data-square="${square}" aria-label="${square}">${piece ? `<span class="piece ${piece.color==='w'?'white-piece':'black-piece'}">${pieceSymbols[piece.color][piece.type]}</span>` : ''}${fi===0?'<span class="coord rank">'+rank+'</span>':''}${ri===7?'<span class="coord file">'+file+'</span>':''}</button>`;
+  }));
+  const turn = chess.turn() === 'w' ? 'Белые' : 'Чёрные';
+  const status = chess.isCheckmate() ? 'Мат — партия завершена' : chess.isDraw() ? 'Ничья' : chess.isCheck() ? `Шах! Ход: ${turn}` : `Ход: ${turn}`;
+  const history = chess.history();
+  const pairs = [];
+  for (let i=0;i<history.length;i+=2) pairs.push(`<div class="move-row"><span>${String(pairs.length+1).padStart(2,'0')}</span><b>${history[i]}</b><b>${history[i+1]||'—'}</b></div>`);
+  return `
+    <div class="page-intro"><span class="eyebrow">КЛАССИЧЕСКАЯ СТРАТЕГИЯ</span><h1>Шахматы<span class="accent-dot">.</span></h1><p>Проверь свою тактику и продумай каждый ход.</p></div>
+    <div class="game-toolbar"><div class="player-chip"><span class="player-avatar">A</span><span><b>Игрок 1</b><small>Белые фигуры</small></span></div><span class="vs">VS</span><div class="player-chip right"><span><b>Игрок 2</b><small>Чёрные фигуры</small></span><span class="player-avatar opponent">2</span></div></div>
+    <div class="board-status"><span class="status-pulse"></span>${status}</div>
+    <div class="board-wrap"><div class="chess-board">${squares}</div></div>
+    <div class="board-controls"><button class="control-button" id="flip-board">⇅ <span>Перевернуть</span></button><button class="control-button" id="undo-move">↶ <span>Назад</span></button><button class="control-button" id="reset-game">↻ <span>Заново</span></button></div>
+    <div class="panel move-panel"><div class="panel-heading"><b>История ходов</b><span>${history.length} ходов</span></div><div class="move-list">${pairs.length ? pairs.join('') : '<div class="empty-state">Сделайте первый ход, чтобы начать партию.</div>'}</div></div>
+    <div class="helper-note">Локальная партия на одном устройстве. Онлайн и игра против ИИ будут добавлены отдельными этапами.</div>
+  `;
+}
+
+function backgammonPage() {
+  return `
+    <div class="page-intro"><span class="eyebrow">ТРАДИЦИЯ И РАСЧЁТ</span><h1>Нарды<span class="accent-dot">.</span></h1><p>Продумывай маршрут шашек и используй каждый бросок.</p></div>
+    <div class="back-preview"><div class="back-board"><div class="back-half"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="back-spine"></div><div class="back-half reverse"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="checker c1"></div><div class="checker c2"></div><div class="dice">⚄</div></div></div>
+    <div class="coming-card"><span class="coming-icon">◈</span><span class="eyebrow">СЛЕДУЮЩИЙ ИГРОВОЙ МОДУЛЬ</span><h2>Нарды в Double Chess</h2><p>Готовим два варианта: короткие и длинные нарды. Будут реализованы правила, броски кубиков, перемещение шашек и проверка допустимых ходов.</p><span class="status-pill">В РАЗРАБОТКЕ</span></div>
+  `;
+}
+
+function onlinePage() {
+  return `
+    <div class="page-intro"><span class="eyebrow">ИГРАЙ С ДРУЗЬЯМИ</span><h1>Онлайн<span class="accent-dot">.</span></h1><p>Соревнуйся с игроками и поднимайся в рейтинге.</p></div>
+    <div class="online-hero"><div class="online-orbit">◎</div><span class="eyebrow">СЕТЕВОЙ РЕЖИМ</span><h2>Соперник уже<br>где-то рядом.</h2><p>Система комнат и подбор случайных игроков появятся после подключения игрового сервера.</p><span class="status-pill">СКОРО</span></div>
+    <div class="section-heading compact"><div><span class="eyebrow">ЗАПЛАНИРОВАНО</span><h2>Как можно будет играть</h2></div></div>
+    <div class="quick-actions">
+      <div class="quick-card"><span class="quick-icon blue">⌕</span><span><b>Случайный соперник</b><small>Автоматический подбор игрока</small></span></div>
+      <div class="quick-card"><span class="quick-icon">⌑</span><span><b>Пригласить друга</b><small>Комната и код приглашения</small></span></div>
+      <div class="quick-card"><span class="quick-icon gold">♜</span><span><b>Рейтинговые матчи</b><small>Отдельные рейтинги шахмат и нард</small></span></div>
+    </div>
+  `;
+}
+
+function profilePage() {
+  return `
+    <div class="page-intro"><span class="eyebrow">ТВОЯ ИГРОВАЯ КАРТОЧКА</span><h1>Профиль<span class="accent-dot">.</span></h1><p>Статистика, прогресс и достижения.</p></div>
+    <div class="profile-card"><div class="profile-avatar">A</div><div><span class="eyebrow">ИГРОК DOUBLE CHESS</span><h2>Аноним</h2><small>Участник с первого дня</small></div><span class="edit-mark">✎</span></div>
+    <div class="stats-grid"><div class="stat-card"><strong>0</strong><small>ПОБЕД</small></div><div class="stat-card"><strong>0</strong><small>ПАРТИЙ</small></div><div class="stat-card"><strong>—</strong><small>РЕЙТИНГ</small></div></div>
+    <div class="section-heading compact"><div><span class="eyebrow">ТВОЙ ПРОГРЕСС</span><h2>Разделы профиля</h2></div></div>
+    <div class="quick-actions">
+      <button class="quick-card" data-page="rewards"><span class="quick-icon gold">✦</span><span><b>Достижения и награды</b><small>Цели и ежедневные бонусы</small></span><span class="chevron">›</span></button>
+      <button class="quick-card" data-page="rating"><span class="quick-icon blue">♛</span><span><b>Рейтинг игроков</b><small>Таблица лидеров</small></span><span class="chevron">›</span></button>
+    </div>
+  `;
+}
+
+function rewardsPage() {
+  return `
+    <div class="page-intro"><span class="eyebrow">ИГРАЙ И ОТКРЫВАЙ НОВОЕ</span><h1>Награды<span class="accent-dot">.</span></h1><p>Система достижений и ежедневных бонусов.</p></div>
+    <div class="reward-feature"><span class="reward-star">✦</span><span class="eyebrow">ЕЖЕДНЕВНАЯ НАГРАДА</span><h2>Новая цель<br>каждый день.</h2><p>Заходи в игру, участвуй в партиях и собирай награды.</p><span class="status-pill">СИСТЕМА В РАЗРАБОТКЕ</span></div>
+    <div class="section-heading compact"><div><span class="eyebrow">ТВОИ ЦЕЛИ</span><h2>Первые достижения</h2></div></div>
+    <div class="achievement-list"><div class="achievement"><span>♟</span><div><b>Первый ход</b><small>Сделать первый ход в шахматах</small></div><em>ЗАКРЫТО</em></div><div class="achievement"><span>♜</span><div><b>Стратег</b><small>Завершить 10 партий</small></div><em>ЗАКРЫТО</em></div><div class="achievement"><span>◈</span><div><b>Игрок в нарды</b><small>Сыграть первую партию в нарды</small></div><em>ЗАКРЫТО</em></div></div>
+  `;
+}
+
+function ratingPage() {
+  return `
+    <div class="page-intro"><span class="eyebrow">СОРЕВНУЙСЯ И РАСТИ</span><h1>Рейтинг<span class="accent-dot">.</span></h1><p>Отдельные таблицы лидеров для каждой игры.</p></div>
+    <div class="rating-card"><span class="eyebrow">ГЛОБАЛЬНЫЙ РЕЙТИНГ</span><div class="rating-number">—<small> ELO</small></div><p>Рейтинговые очки появятся после запуска онлайн-матчей.</p><span class="status-pill">ОЖИДАЕТ ОНЛАЙН-СЕРВЕР</span></div>
+    <div class="quick-actions"><div class="quick-card"><span class="quick-icon">♟</span><span><b>Шахматный рейтинг</b><small>Пока нет сыгранных рейтинговых матчей</small></span></div><div class="quick-card"><span class="quick-icon gold">◈</span><span><b>Рейтинг по нардам</b><small>Пока нет сыгранных рейтинговых матчей</small></span></div></div>
+  `;
+}
+
+function render() {
+  let content = '';
+  if (page === 'home') content = homePage();
+  else if (page === 'chess') content = chessPage();
+  else if (page === 'backgammon') content = backgammonPage();
+  else if (page === 'online') content = onlinePage();
+  else if (page === 'profile') content = profilePage();
+  else if (page === 'rewards') content = rewardsPage();
+  else if (page === 'rating') content = ratingPage();
+  shell(content);
+  app.querySelectorAll('[data-page]').forEach(el => el.addEventListener('click', () => navigate(el.dataset.page)));
+  app.querySelectorAll('[data-square]').forEach(el => el.addEventListener('click', () => onSquare(el.dataset.square)));
+  app.querySelector('#flip-board')?.addEventListener('click', () => { flipped = !flipped; render(); });
+  app.querySelector('#reset-game')?.addEventListener('click', () => { chess.reset(); selected = null; render(); });
+  app.querySelector('#undo-move')?.addEventListener('click', () => { if (chess.undo()) { if (mode === 'ai' && chess.history().length) chess.undo(); selected = null; render(); } });
+}
+
+function onSquare(square) {
+  if (chess.isGameOver()) return;
+  const piece = chess.get(square);
+  if (selected) {
+    const move = legalTargets.find(m => m.to === square);
+    if (move) {
+      try {
+        chess.move({ from: selected, to: square, promotion: 'q' });
+        selected = null;
+        legalTargets = [];
+        render();
+        return;
+      } catch (e) { /* invalid move: allow reselection */ }
+    }
+  }
+  if (piece && piece.color === chess.turn()) {
+    selected = square;
+    legalTargets = chess.moves({ square, verbose: true });
+  } else {
+    selected = null;
+    legalTargets = [];
+  }
+  render();
+}
+
+render();
