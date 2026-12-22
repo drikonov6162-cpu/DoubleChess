@@ -15,6 +15,7 @@ let notice = '';
 let noticeTimer;
 let pendingPromotion = null;
 let onlinePeer=null, onlineConn=null, onlineRole=null, onlineRoom='', onlineStatus='Не подключено', onlineBusy=false, pendingUndo=null;
+let gameNotice=null, gameNoticeTimer=null, lastAnnouncedPosition='';
 
 const icons = { home:'⌂', chess:'♟', backgammon:'◈', online:'◎', profile:'◉' };
 const pieceSymbols = {
@@ -109,10 +110,11 @@ function chessPage() {
   return `
     <div class="page-intro"><span class="eyebrow">КЛАССИЧЕСКАЯ СТРАТЕГИЯ</span><h1>Шахматы<span class="accent-dot">.</span></h1><p>Проверь свою тактику и продумай каждый ход.</p></div>
     <div class="game-toolbar"><div class="player-chip"><span class="player-avatar">A</span><span><b>Игрок 1</b><small>Белые фигуры</small></span></div><span class="vs">VS</span><div class="player-chip right"><span><b>Игрок 2</b><small>Чёрные фигуры</small></span><span class="player-avatar opponent">2</span></div></div>
-    <div class="board-status"><span class="status-pulse"></span>${status}</div>
+    <div class="board-status"><span class="status-pulse"></span>${status}</div> 
+    \${gameNotice ? '<div class="game-result-overlay '+gameNotice.kind+'" role="status"><div class="game-result-card"><div class="result-emblem">'+(gameNotice.kind==='mate'?(gameNotice.won?'♛':'♟'):'!')+'</div><span class="eyebrow">'+(gameNotice.kind==='mate'?'ПАРТИЯ ЗАВЕРШЕНА':'ВНИМАНИЕ НА ДОСКЕ')+'</span><h2>'+gameNotice.title+'</h2><p>'+gameNotice.message+'</p>'+(gameNotice.kind==='mate'?'<button id="close-game-result" class="result-close">Понятно</button>':'')+'</div></div>' : ''}
     <div class="board-wrap"><div class="chess-board">${squares}</div></div>
-    <div class="board-controls"><button class="control-button" id="flip-board">⇅ <span>Перевернуть</span></button><button class="control-button" id="undo-move">↶ <span>\${onlineConn?.open?'Запросить откат':'Назад'}</span></button><button class="control-button" id="reset-game">↻ <span>Заново</span></button></div>
-    \${onlineConn?.open && pendingUndo ? \`<div class="panel undo-request-panel"><b>\${pendingUndo.from===onlineRole?'Запрос на откат отправлен':'Соперник предлагает откат'}</b><p>\${pendingUndo.from===onlineRole?'Ожидаем согласия второго игрока.':'Если согласны, подтвердите отмену последнего хода.'}</p>\${pendingUndo.from!==onlineRole?'<div class="undo-actions"><button id="accept-undo" class="primary-online">Согласиться</button><button id="decline-undo" class="secondary-online">Отказаться</button></div>':''}</div>\`:''}
+    <div class="board-controls"><button class="control-button" id="flip-board">⇅ <span>Перевернуть</span></button><button class="control-button" id="undo-move">↶ <span>${onlineConn?.open?'Запросить откат':'Назад'}</span></button><button class="control-button" id="reset-game">↻ <span>Заново</span></button></div>
+    \${onlineConn?.open && pendingUndo ? \`<div class="panel undo-request-panel"><b>${pendingUndo.from===onlineRole?'Запрос на откат отправлен':'Соперник предлагает откат'}</b><p>${pendingUndo.from===onlineRole?'Ожидаем согласия второго игрока.':'Если согласны, подтвердите отмену последнего хода.'}</p>\${pendingUndo.from!==onlineRole?'<div class="undo-actions"><button id="accept-undo" class="primary-online">Согласиться</button><button id="decline-undo" class="secondary-online">Отказаться</button></div>':''}</div>\`:''}
     <div class="panel move-panel"><div class="panel-heading"><b>История ходов</b><span>${history.length} ходов</span></div><div class="move-list">${pairs.length ? pairs.join('') : '<div class="empty-state">Сделайте первый ход, чтобы начать партию.</div>'}</div></div>
     <div class="helper-note">${onlineRole ? 'Сетевая партия · комната '+onlineRoom : 'Локальная партия на одном устройстве'}. Выбор превращения пешки доступен по правилам FIDE.</div>
     ${pendingPromotion ? `<div class="promotion-overlay"><div class="promotion-dialog"><span class="eyebrow">ПРЕВРАЩЕНИЕ ПЕШКИ</span><h2>Выберите фигуру</h2><p>Пешка достигла последней горизонтали.</p><div class="promotion-options">${['q','r','b','n'].map(t=>`<button class="promotion-choice" data-promotion="${t}"><span class="piece ${pendingPromotion.color==='w'?'white-piece':'black-piece'}">${pieceSymbols[pendingPromotion.color][t]}</span><small>${({q:'Ферзь',r:'Ладья',b:'Слон',n:'Конь'})[t]}</small></button>`).join('')}</div></div></div>` : ''}
@@ -191,10 +193,11 @@ function render() {
   app.querySelectorAll('[data-promotion]').forEach(el => el.addEventListener('click', () => finishPromotion(el.dataset.promotion)));
   app.querySelectorAll('[data-square]').forEach(el => el.addEventListener('click', () => onSquare(el.dataset.square)));
   app.querySelector('#flip-board')?.addEventListener('click', () => { flipped = !flipped; render(); });
-  app.querySelector('#reset-game')?.addEventListener('click', () => { chess.reset(); selected = null; if(onlineConn?.open) onlineConn.send({type:'reset'}); render(); });
+  app.querySelector('#reset-game')?.addEventListener('click', () => { chess.reset(); selected = null; gameNotice=null;lastAnnouncedPosition='';clearTimeout(gameNoticeTimer);if(onlineConn?.open) onlineConn.send({type:'reset'}); render(); });
   app.querySelector('#undo-move')?.addEventListener('click', requestUndo);
   app.querySelector('#accept-undo')?.addEventListener('click', () => respondUndo(true));
   app.querySelector('#decline-undo')?.addEventListener('click', () => respondUndo(false));
+  app.querySelector('#close-game-result')?.addEventListener('click', () => { gameNotice=null; render(); });
 }
 
 
@@ -222,8 +225,8 @@ function attachOnlineConnection(conn,role) {
   chess.reset();flipped=role==='guest';
   conn.on('data',data=>{
     if(data?.type==='hello'&&role==='host')conn.send({type:'state',pgn:chess.pgn()});
-    else if(data?.type==='state'&&typeof data.pgn==='string'){try{chess.loadPgn(data.pgn);selected=null;legalTargets=[];render();}catch(e){onlineStatus='Ошибка синхронизации партии';render();}}
-    else if(data?.type==='reset'){chess.reset();pendingUndo=null;selected=null;legalTargets=[];render();}
+    else if(data?.type==='state'&&typeof data.pgn==='string'){try{chess.loadPgn(data.pgn);selected=null;legalTargets=[];announceGamePosition();render();}catch(e){onlineStatus='Ошибка синхронизации партии';render();}}
+    else if(data?.type==='reset'){chess.reset();pendingUndo=null;gameNotice=null;lastAnnouncedPosition='';clearTimeout(gameNoticeTimer);selected=null;legalTargets=[];render();}
     else if(data?.type==='undo-request' && !pendingUndo){pendingUndo={from:data.from};render();}
     else if(data?.type==='undo-response' && data.accepted){if(chess.undo()){pendingUndo=null;selected=null;legalTargets=[];sendOnlineState();toast('Откат согласован и выполнен');}else{pendingUndo=null;render();}}
     else if(data?.type==='undo-response' && !data.accepted){pendingUndo=null;toast('Соперник отказался от отката');}
@@ -232,6 +235,25 @@ function attachOnlineConnection(conn,role) {
   conn.on('close',()=>{onlineConn=null;onlineRole=null;onlineStatus='Соперник отключился';render();});
   conn.on('error',err=>{onlineStatus='Ошибка соединения: '+(err.type||err.message);render();});
   navigate('chess');toast('Соперник подключён');
+}
+function announceGamePosition(){
+  const fen=chess.fen();
+  if(fen===lastAnnouncedPosition)return;
+  lastAnnouncedPosition=fen;
+  clearTimeout(gameNoticeTimer);
+  if(chess.isCheckmate()){
+    const winner=chess.turn()==='w'?'b':'w';
+    const won=onlineRole ? winner===(onlineRole==='host'?'w':'b') : null;
+    const winnerName=winner==='w'?'Белые':'Чёрные';
+    gameNotice={kind:'mate',won,title:onlineRole?(won?'ПОБЕДА!':'ПОРАЖЕНИЕ'):'МАТ! '+winnerName+' победили',message:onlineRole?(won?'Отличная партия. Вы поставили мат сопернику.':'Соперник поставил вам мат. Партия завершена.'):'Король '+(chess.turn()==='w'?'белых':'чёрных')+' не может уйти от шаха. Победитель — '+winnerName+'.'};
+    render();
+  }else if(chess.isCheck()){
+    const checked=chess.turn()==='w'?'Белые':'Чёрные';
+    const localChecked=onlineRole ? chess.turn()===(onlineRole==='host'?'w':'b') : true;
+    gameNotice={kind:'check',title:'ШАХ!',message:onlineRole?(localChecked?'Ваш король под атакой. Защитите его!':'Вы объявили шах сопернику.'):'Королю стороны «'+checked+'» угрожают. Необходимо устранить шах.'};
+    render();
+    gameNoticeTimer=setTimeout(()=>{if(gameNotice?.kind==='check'){gameNotice=null;render();}},3200);
+  }else{gameNotice=null;}
 }
 function sendOnlineState(){if(onlineConn?.open)onlineConn.send({type:'state',pgn:chess.pgn()});}
 function requestUndo(){
@@ -263,6 +285,7 @@ function disconnectOnline(update=true){
 function finishPromotion(pieceType) {
   if (!pendingPromotion) return;
   chess.move({ from: pendingPromotion.from, to: pendingPromotion.to, promotion: pieceType });
+  announceGamePosition();
   sendOnlineState();
   pendingPromotion = null;
   selected = null;
@@ -286,6 +309,7 @@ function onSquare(square) {
           return;
         }
         chess.move({ from: selected, to: square });
+        announceGamePosition();
         sendOnlineState();
         selected = null;
         legalTargets = [];
