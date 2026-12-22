@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import Peer from 'peerjs';
 import './style.css';
 
 const app = document.querySelector('#app');
@@ -13,6 +14,7 @@ let difficulty = 'Средний';
 let notice = '';
 let noticeTimer;
 let pendingPromotion = null;
+let onlinePeer=null, onlineConn=null, onlineRole=null, onlineRoom='', onlineStatus='Не подключено', onlineBusy=false;
 
 const icons = { home:'⌂', chess:'♟', backgammon:'◈', online:'◎', profile:'◉' };
 const pieceSymbols = {
@@ -96,7 +98,8 @@ function chessPage() {
     const target = legalTargets.find(m => m.to === square);
     const selectedClass = selected === square ? ' selected' : '';
     const targetClass = target ? (target.captured ? ' capture-target' : ' legal-target') : '';
-    squares += `<button class="square ${isLight?'light':'dark'}${selectedClass}${targetClass}" data-square="${square}" aria-label="${square}">${piece ? `<span class="piece ${piece.color==='w'?'white-piece':'black-piece'}">${pieceSymbols[piece.color][piece.type]}</span>` : ''}${fi===0?'<span class="coord rank">'+rank+'</span>':''}${ri===7?'<span class="coord file">'+file+'</span>':''}</button>`;
+    const inCheck = chess.isCheck() && piece?.type === 'k' && piece.color === chess.turn();
+    squares += `<button class="square ${isLight?'light':'dark'}${selectedClass}${targetClass}${inCheck?' check-king':''}" data-square="${square}" aria-label="${square}">${inCheck?'<span class="check-wave"></span>':''}${piece ? `<span class="piece ${piece.color==='w'?'white-piece':'black-piece'}">${pieceSymbols[piece.color][piece.type]}</span>` : ''}${fi===0?'<span class="coord rank">'+rank+'</span>':''}${ri===7?'<span class="coord file">'+file+'</span>':''}</button>`;
   }));
   const turn = chess.turn() === 'w' ? 'Белые' : 'Чёрные';
   const status = chess.isCheckmate() ? 'Мат — партия завершена' : chess.isDraw() ? 'Ничья' : chess.isCheck() ? `Шах! Ход: ${turn}` : `Ход: ${turn}`;
@@ -110,7 +113,7 @@ function chessPage() {
     <div class="board-wrap"><div class="chess-board">${squares}</div></div>
     <div class="board-controls"><button class="control-button" id="flip-board">⇅ <span>Перевернуть</span></button><button class="control-button" id="undo-move">↶ <span>Назад</span></button><button class="control-button" id="reset-game">↻ <span>Заново</span></button></div>
     <div class="panel move-panel"><div class="panel-heading"><b>История ходов</b><span>${history.length} ходов</span></div><div class="move-list">${pairs.length ? pairs.join('') : '<div class="empty-state">Сделайте первый ход, чтобы начать партию.</div>'}</div></div>
-    <div class="helper-note">Локальная партия на одном устройстве. Выбор превращения пешки доступен по правилам FIDE.</div>
+    <div class="helper-note">${onlineRole ? 'Сетевая партия · комната '+onlineRoom : 'Локальная партия на одном устройстве'}. Выбор превращения пешки доступен по правилам FIDE.</div>
     ${pendingPromotion ? `<div class="promotion-overlay"><div class="promotion-dialog"><span class="eyebrow">ПРЕВРАЩЕНИЕ ПЕШКИ</span><h2>Выберите фигуру</h2><p>Пешка достигла последней горизонтали.</p><div class="promotion-options">${['q','r','b','n'].map(t=>`<button class="promotion-choice" data-promotion="${t}"><span class="piece ${pendingPromotion.color==='w'?'white-piece':'black-piece'}">${pieceSymbols[pendingPromotion.color][t]}</span><small>${({q:'Ферзь',r:'Ладья',b:'Слон',n:'Конь'})[t]}</small></button>`).join('')}</div></div></div>` : ''}
   `;
 }
@@ -125,14 +128,17 @@ function backgammonPage() {
 
 function onlinePage() {
   return `
-    <div class="page-intro"><span class="eyebrow">ИГРАЙ С ДРУЗЬЯМИ</span><h1>Онлайн<span class="accent-dot">.</span></h1><p>Соревнуйся с игроками и поднимайся в рейтинге.</p></div>
-    <div class="online-hero"><div class="online-orbit">◎</div><span class="eyebrow">СЕТЕВОЙ РЕЖИМ</span><h2>Соперник уже<br>где-то рядом.</h2><p>Система комнат и подбор случайных игроков появятся после подключения игрового сервера.</p><span class="status-pill">СКОРО</span></div>
-    <div class="section-heading compact"><div><span class="eyebrow">ЗАПЛАНИРОВАНО</span><h2>Как можно будет играть</h2></div></div>
-    <div class="quick-actions">
-      <div class="quick-card"><span class="quick-icon blue">⌕</span><span><b>Случайный соперник</b><small>Автоматический подбор игрока</small></span></div>
-      <div class="quick-card"><span class="quick-icon">⌑</span><span><b>Пригласить друга</b><small>Комната и код приглашения</small></span></div>
-      <div class="quick-card"><span class="quick-icon gold">♜</span><span><b>Рейтинговые матчи</b><small>Отдельные рейтинги шахмат и нард</small></span></div>
-    </div>
+    <div class="page-intro"><span class="eyebrow">СЕТЕВАЯ ИГРА</span><h1>Онлайн<span class="accent-dot">.</span></h1><p>Создай комнату и пригласи второго игрока с другого устройства.</p></div>
+    <div class="online-hero"><span class="eyebrow">СОЕДИНЕНИЕ P2P</span><h2>Играй с другом</h2><p>Первый игрок создаёт комнату и отправляет код второму. Ходы синхронизируются через интернет.</p><span class="status-pill">${onlineStatus}</span></div>
+    <div class="panel online-panel"><div class="panel-heading"><b>Создать новую комнату</b><span>Вы — белые</span></div>
+      <button class="primary-online" id="create-room" ${onlineBusy?'disabled':''}>Создать комнату</button>
+      <div class="online-divider"><span>ИЛИ</span></div><label class="online-label" for="room-code">Код приглашения</label>
+      <input id="room-code" class="room-input" maxlength="6" placeholder="Например: 482913" inputmode="numeric" autocomplete="off"/>
+      <button class="secondary-online" id="join-room" ${onlineBusy?'disabled':''}>Подключиться к комнате</button>
+      ${onlineRoom?'<div class="room-code-display"><small>ВАШ КОД КОМНАТЫ</small><strong>'+onlineRoom+'</strong><button id="copy-room">Скопировать код</button></div>':''}
+      <div class="online-footnote">Оба устройства должны быть подключены к интернету. Не передавай код посторонним.</div></div>
+    <div class="section-heading compact"><div><span class="eyebrow">СОСТОЯНИЕ СЕТИ</span><h2>Подключение</h2></div></div>
+    <div class="quick-actions"><div class="quick-card"><span class="quick-icon">◎</span><span><b>${onlineConn&&onlineConn.open?'Соперник подключён':'Ожидание соперника'}</b><small>${onlineStatus}</small></span></div><button class="quick-card" id="disconnect-online"><span class="quick-icon gold">×</span><span><b>Завершить соединение</b><small>Отключиться от текущей комнаты</small></span></button></div>
   `;
 }
 
@@ -177,16 +183,60 @@ function render() {
   else if (page === 'rating') content = ratingPage();
   shell(content);
   app.querySelectorAll('[data-page]').forEach(el => el.addEventListener('click', () => navigate(el.dataset.page)));
+  app.querySelector('#create-room')?.addEventListener('click', createOnlineRoom);
+  app.querySelector('#join-room')?.addEventListener('click', () => joinOnlineRoom(app.querySelector('#room-code')?.value || ''));
+  app.querySelector('#copy-room')?.addEventListener('click', () => navigator.clipboard?.writeText(onlineRoom).then(()=>toast('Код скопирован')).catch(()=>toast('Код: '+onlineRoom)));
+  app.querySelector('#disconnect-online')?.addEventListener('click', disconnectOnline);
   app.querySelectorAll('[data-promotion]').forEach(el => el.addEventListener('click', () => finishPromotion(el.dataset.promotion)));
   app.querySelectorAll('[data-square]').forEach(el => el.addEventListener('click', () => onSquare(el.dataset.square)));
   app.querySelector('#flip-board')?.addEventListener('click', () => { flipped = !flipped; render(); });
-  app.querySelector('#reset-game')?.addEventListener('click', () => { chess.reset(); selected = null; render(); });
+  app.querySelector('#reset-game')?.addEventListener('click', () => { chess.reset(); selected = null; if(onlineConn?.open) onlineConn.send({type:'reset'}); render(); });
   app.querySelector('#undo-move')?.addEventListener('click', () => { if (chess.undo()) { if (mode === 'ai' && chess.history().length) chess.undo(); selected = null; render(); } });
+}
+
+
+function createOnlineRoom() {
+  if(onlineBusy)return;
+  disconnectOnline(false); onlineBusy=true; onlineStatus='Создаём комнату…'; render();
+  const code=String(Math.floor(100000+Math.random()*900000));
+  onlineRoom=code; onlineRole='host';
+  const peer=new Peer('doublechess-'+code); onlinePeer=peer;
+  peer.on('open',()=>{onlineBusy=false;onlineStatus='Комната создана. Отправьте код другу.';render();});
+  peer.on('connection',conn=>attachOnlineConnection(conn,'host'));
+  peer.on('error',err=>{onlineBusy=false;onlineStatus='Ошибка сети: '+(err.type||err.message);render();});
+}
+function joinOnlineRoom(raw) {
+  const code=String(raw).replace(/\\D/g,'').slice(0,6);
+  if(code.length!==6){toast('Введите шестизначный код комнаты');return;}
+  if(onlineBusy)return;
+  disconnectOnline(false);onlineBusy=true;onlineStatus='Подключаемся…';onlineRoom=code;onlineRole='guest';render();
+  const peer=new Peer();onlinePeer=peer;
+  peer.on('open',()=>{const conn=peer.connect('doublechess-'+code,{reliable:true});conn.on('open',()=>attachOnlineConnection(conn,'guest'));conn.on('error',err=>{onlineBusy=false;onlineStatus='Не удалось подключиться: '+(err.type||err.message);render();});});
+  peer.on('error',err=>{onlineBusy=false;onlineStatus='Ошибка сети: '+(err.type||err.message);render();});
+}
+function attachOnlineConnection(conn,role) {
+  onlineConn=conn;onlineRole=role;onlineBusy=false;onlineStatus='Соперник подключён';
+  chess.reset();flipped=role==='guest';
+  conn.on('data',data=>{
+    if(data?.type==='hello'&&role==='host')conn.send({type:'state',pgn:chess.pgn()});
+    else if(data?.type==='state'&&typeof data.pgn==='string'){try{chess.loadPgn(data.pgn);selected=null;legalTargets=[];render();}catch(e){onlineStatus='Ошибка синхронизации партии';render();}}
+    else if(data?.type==='reset'){chess.reset();selected=null;legalTargets=[];render();}
+  });
+  conn.on('close',()=>{onlineConn=null;onlineRole=null;onlineStatus='Соперник отключился';render();});
+  conn.on('error',err=>{onlineStatus='Ошибка соединения: '+(err.type||err.message);render();});
+  navigate('chess');toast('Соперник подключён');
+}
+function sendOnlineState(){if(onlineConn?.open)onlineConn.send({type:'state',pgn:chess.pgn()});}
+function disconnectOnline(update=true){
+  try{onlineConn?.close();}catch(e){} try{onlinePeer?.destroy();}catch(e){}
+  onlineConn=null;onlinePeer=null;onlineRole=null;onlineRoom='';onlineBusy=false;onlineStatus='Не подключено';
+  if(update&&page==='online')render();
 }
 
 function finishPromotion(pieceType) {
   if (!pendingPromotion) return;
   chess.move({ from: pendingPromotion.from, to: pendingPromotion.to, promotion: pieceType });
+  sendOnlineState();
   pendingPromotion = null;
   selected = null;
   legalTargets = [];
@@ -195,6 +245,7 @@ function finishPromotion(pieceType) {
 
 function onSquare(square) {
   if (chess.isGameOver()) return;
+  if (onlineRole && chess.turn() !== (onlineRole==='host'?'w':'b')) { toast('Сейчас ход соперника'); return; }
   const piece = chess.get(square);
   if (selected) {
     const move = legalTargets.find(m => m.to === square);
@@ -208,6 +259,7 @@ function onSquare(square) {
           return;
         }
         chess.move({ from: selected, to: square });
+        sendOnlineState();
         selected = null;
         legalTargets = [];
         render();
