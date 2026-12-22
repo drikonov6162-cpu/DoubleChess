@@ -128,3 +128,30 @@ body{background:radial-gradient(ellipse at 50% -20%,#29251f 0%,#11100f 36%,#0707
 @keyframes result-dot{50%{opacity:.45;box-shadow:0 0 3px #d7b878}}
 @keyframes result-orbit{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.result-live-dot,.result-orbit{animation:none}}
+
+
+/* Playable backgammon and chess AI */
+.bg-mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.bg-mode-card,.ai-level{display:flex;flex-direction:column;align-items:flex-start;gap:9px;text-align:left;padding:17px 14px;border:1px solid #ffffff20;border-radius:15px;background:linear-gradient(145deg,#24211c,#121211);color:#eee4d2}
+.bg-mode-card b,.ai-level b{font:700 13px Manrope}.bg-mode-card small,.ai-level small{font-size:10px;line-height:1.45;color:#aaa092}
+.bg-mode-icon{font-size:27px;color:#d9bd88}.ai-setup{margin-top:15px}.ai-levels{display:grid;gap:8px;margin:14px 0}.ai-level{width:100%;padding:13px}.ai-level.active{border-color:#d6bd8b;background:linear-gradient(145deg,#3b3020,#1a1712);box-shadow:inset 0 0 0 1px #d6bd8b33}
+.bg-game-info{display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0;color:#a99f8d;font-size:9px}
+.bg-turn{padding:7px 10px;border:1px solid #bca77d55;border-radius:8px;font-weight:800}.white-turn{color:#f2dfbd}.black-turn{color:#c3b9a8}
+.bg-board-shell{padding:8px;border:1px solid #a68d6255;border-radius:17px;background:linear-gradient(145deg,#493522,#17120e);box-shadow:0 12px 30px #0009}
+.bg-board{overflow:hidden;border:5px solid #5a402a;border-radius:10px;background:linear-gradient(90deg,#785638,#3a281c 49%,#785638)}
+.bg-row{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));height:clamp(115px,34vw,185px);gap:1px;padding:5px 3px}
+.bg-point{position:relative;min-width:0;border:0;background:transparent;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow:hidden}
+.bg-point.bottom-point{justify-content:flex-end}.bg-triangle{position:absolute;top:0;left:5%;right:5%;height:75%;background:linear-gradient(180deg,#c7a77b,#67452c);clip-path:polygon(0 0,100% 0,50% 100%);opacity:.9}.bg-point:nth-child(even) .bg-triangle{background:linear-gradient(180deg,#39302a,#171719)}
+.bottom-point .bg-triangle{top:auto;bottom:0;transform:rotate(180deg)}
+.bg-stack{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:1px;width:100%;padding:2px 0}.bottom-point .bg-stack{flex-direction:column-reverse}
+.bg-checker{display:block;width:clamp(12px,3.2vw,22px);height:clamp(12px,3.2vw,22px);border-radius:50%;border:1.5px solid #d5c6a9;box-shadow:0 2px 3px #0009,inset 0 1px 2px #fff8}
+.light-checker{background:radial-gradient(circle at 35% 25%,#fffdf3,#c7b99d 68%,#82745e)}.dark-checker{background:radial-gradient(circle at 35% 25%,#69645d,#1c1c1d 68%,#080808);border-color:#9c9281}
+.bg-point small{position:absolute;z-index:3;bottom:2px;font-size:7px;color:#ead8b9;text-shadow:0 1px 2px #000}.top-point small{top:2px;bottom:auto}
+.bg-point.selected{background:#d6b66a55;outline:2px solid #e8cf91;outline-offset:-2px}.bg-point.destination{background:#a9c58a33;outline:2px solid #9dbd7d;outline-offset:-2px}
+.bg-count{position:absolute;z-index:4;top:25%;right:1px;font-size:8px;color:#fff;background:#151515c9;border-radius:5px;padding:2px}
+.bg-middle{min-height:44px;display:flex;align-items:center;justify-content:space-around;gap:5px;padding:4px;background:linear-gradient(90deg,#281c14,#120f0d,#281c14);border-top:1px solid #9a7652;border-bottom:1px solid #9a7652;color:#d8c29b;font-size:8px}
+.bg-middle button{border:1px solid #9b805b;border-radius:6px;padding:7px 9px;background:#30251a;color:#ead6b0;font-size:8px;font-weight:800}
+.bg-middle button:disabled{opacity:.35}
+.bg-dice-row{display:flex;align-items:center;gap:12px;margin:12px 0}.bg-dice{display:flex;gap:6px;min-width:54px}.bg-dice span{display:grid;place-items:center;width:30px;height:30px;border:1px solid #d8c49b;border-radius:7px;background:linear-gradient(145deg,#fff5df,#b9a47e);color:#211a12;font:800 16px Manrope;box-shadow:0 3px 8px #0007}.bg-dice-row .primary-online{margin:0;flex:1}
+.bg-actions{display:flex;gap:8px;margin-bottom:12px}.bg-actions button{flex:1;margin:0;padding:10px 5px;font-size:10px}.bg-help{font-size:10px;line-height:1.6;color:#aaa092;margin:12px 0 0}
+@media(max-width:390px){.bg-row{height:115px;padding-left:1px;padding-right:1px}.bg-checker{width:12px;height:12px}.bg-middle{font-size:7px}.bg-middle button{padding:6px 5px;font-size:7px}.bg-game-info{font-size:8px}}
