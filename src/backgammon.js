@@ -1,7 +1,7 @@
 const WHITE=1, BLACK=-1;
 export function newBackgammon(kind='short') {
   const points=Array(24).fill(0);
-  if(kind==='long'){points[0]=-15;points[23]=15;}
+  if(kind==='long'){points[0]=15;points[23]=-15;}
   else {points[0]=2;points[11]=5;points[16]=3;points[18]=5;points[23]=-2;points[12]=-5;points[7]=-3;points[5]=-5;}
   return {kind,points,bar:{w:0,b:0},off:{w:0,b:0},turn:WHITE,dice:[],rolled:false,finished:false,history:[],sequences:[]};
 }
